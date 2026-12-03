@@ -22,13 +22,14 @@ public static class JsonObjectStateSerializer
     /// <param name="target">The object whose properties receive the deserialized values.</param>
     /// <param name="options">Options for JSON deserialization.</param>
     /// <returns>
-    /// A dictionary containing properties the target does not define, or <see langword="null"/>
-    /// if all properties were recognized.
+    /// A dictionary containing properties the target does not define or cannot set, or <see langword="null"/>
+    /// if every property was assigned.
     /// </returns>
+    /// <remarks>
+    /// A read-only property is not a part of the saved state: it is reported back as additional data instead of
+    /// failing the load, because the target legitimately knows it and still cannot assign it.
+    /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="target"/> is <see langword="null"/>.</exception>
-    /// <exception cref="InvalidOperationException">
-    /// A deserialized property value could not be assigned.
-    /// </exception>
     /// <exception cref="JsonException">
     /// The JSON is invalid, does not represent an object, or a property value cannot be deserialized
     /// to its expected type.
@@ -62,7 +63,10 @@ public static class JsonObjectStateSerializer
             var propertyValue = value.Deserialize(type, options);
             if (!target.TrySetProperty(name, propertyValue))
             {
-                throw new InvalidOperationException($"Failed to set property '{name}'.");
+                // The target knows the property but exposes no setter for it: the value stays with the additional
+                // data, so the next save keeps it and the load does not fail over a property nobody can assign.
+                additionalData ??= [];
+                additionalData[name] = value.Clone();
             }
         }
 
